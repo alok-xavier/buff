@@ -1,0 +1,10 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <!-- Made by design/icon/icon.js -->
+    <group android:scaleX="0.9" android:scaleY="0.9" android:pivotX="54" android:pivotY="54" android:translateY="-1.5">
+        <path android:strokeColor="#FFFFFF" android:strokeWidth="6.5" android:strokeLineCap="round" android:pathData="M47,80V84M61,80V84" />
+        <path android:strokeColor="#FFFFFF" android:strokeWidth="6.6" android:strokeLineCap="round" android:pathData="M37,64C29,66 24.5,60 28,49.5M71,64C79,66 83.5,60 80,49.5" />
+        <path android:fillColor="#FFFFFF" android:fillType="evenOdd" android:pathData="M25.8,60.5a5.2,5.2 0 1,0 10.4,0a5.2,5.2 0 1,0 -10.4,0ZM71.8,60.5a5.2,5.2 0 1,0 10.4,0a5.2,5.2 0 1,0 -10.4,0Z" />
+        <path android:strokeColor="#FFFFFF" android:strokeWidth="7.4" android:strokeLineCap="round" android:pathData="M44.5,48C40.5,36 43,28.5 54,28.5S67.5,36 63.5,48" />
+        <path android:fillColor="#FFFFFF" android:fillType="evenOdd" android:pathData="M33.5,62a20.5,20.5 0 1,0 41,0a20.5,20.5 0 1,0 -41,0ZM44,61a3,3 0 1,0 6,0a3,3 0 1,0 -6,0ZM58,61a3,3 0 1,0 6,0a3,3 0 1,0 -6,0ZM49.2,66Q54,72.6 58.8,66Q54,69.2 49.2,66Z" />
+    </group>
+</vector>

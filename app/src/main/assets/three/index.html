@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Exercise guide</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+@font-face{font-family:Archivo;src:url(archivo.ttf);font-weight:100 900;font-stretch:62% 125%}
+:root{--ground:#02060A;--ink:#EEF3EE;--dim:#7F9DAF;--hot:#FF8A2B;--warm:#D9A766}
+html,body{margin:0;height:100%;background:var(--ground);color:var(--ink);font:16px/1.4 Archivo,sans-serif;overflow:hidden;-webkit-tap-highlight-color:transparent;user-select:none}
+canvas{position:fixed;inset:0;touch-action:none;display:block}
+#wait{position:fixed;inset:auto 0 50%;text-align:center;color:var(--dim)}
+.row{display:flex;gap:20px;overflow-x:auto;scrollbar-width:none;padding:0 20px;white-space:nowrap}.row::-webkit-scrollbar{display:none}
+.row button{all:unset;flex:none;color:var(--dim);cursor:pointer;padding:12px 0}.row button[aria-pressed=true]{color:var(--ink)}.row button:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
+#exercises{position:fixed;inset:6px 0 auto;font-weight:600}body.app #exercises,body.film #looks,body.film #shade{display:none}
+#looks{position:fixed;inset:auto auto 8px 18px;font-weight:600;font-size:15px;gap:0;padding:4px;border-radius:99px;background:var(--groove)}#looks button{padding:9px 20px;border-radius:99px;transition:background .2s}#looks button[aria-pressed=true]{background:var(--knob);color:var(--on-knob)}
+#paused{position:fixed;right:20px;bottom:20px;color:var(--dim);font-size:15px;pointer-events:none}
+#shade{position:fixed;inset:auto 0 0;height:120px;background:linear-gradient(transparent,var(--ground) 96%);pointer-events:none}
+#marks{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}#marks text{font:650 15px Archivo,sans-serif;fill:var(--hot);paint-order:stroke;stroke:var(--ground);stroke-width:4px;stroke-linejoin:round}#marks line{stroke:var(--hot);stroke-width:1.2}#marks circle{fill:var(--hot)}
+#marks .angle{fill:var(--ink);font-size:17px;font-stretch:106%;stroke-width:5px;font-variant-numeric:tabular-nums}#marks path{fill:none;stroke:var(--ink);stroke-width:1.6;stroke-linecap:round}#marks path.halo{stroke:var(--ground);stroke-width:5;opacity:.7}#marks path.arms{stroke-width:1.1;opacity:.75}body.film #marks .angle{font-size:14px;stroke-width:4px}
+</style>
+<script type="importmap">{"imports":{"three":"./lib/three.module.js"}}</script></head><body>
+<div id="shade"></div><svg id="marks"></svg><div id="exercises" class="row"></div><div id="looks" class="row"></div><div id="paused" hidden>Paused</div><div id="wait">Loading the body</div>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from './lib/OrbitControls.js';
+import { loadBody } from './body.js';
+import { EXERCISES, poseAt } from './exercises.js';
+import * as threads from './looks/threads.js'; import * as day from './looks/day.js'; import * as plate from './looks/plate.js';
+const LOOKS = { threads: { ...threads, day }, plate }, q = new URLSearchParams(location.search), fixed = q.get('t'), inApp = q.has('app');
+const $ = id => document.getElementById(id), svg = (n, a, t) => { const e = document.createElementNS('http://www.w3.org/2000/svg', n); for (const k in a) e.setAttribute(k, a[k]); if (t != null) e.textContent = t; return e; };
+if (inApp) document.body.classList.add('app');
+const saved = { get look() { try { return localStorage.look; } catch { return null; } }, set look(v) { try { localStorage.look = v; } catch { /* not kept, that's all */ } } };
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: fixed != null, powerPreference: 'high-performance' }); let sharp = Math.min(devicePixelRatio, 3); renderer.setPixelRatio(sharp); document.body.prepend(renderer.domElement);
+const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(24, 1, .1, 40), controls = new OrbitControls(camera, renderer.domElement); Object.assign(controls, { enablePan: false, enableDamping: true, minPolarAngle: .3, maxPolarAngle: 1.52, minDistance: 1.7, maxDistance: 14 });
+const body = await loadBody('.'); scene.add(body.group);
+const ember = { value: new THREE.Vector4() }; // where the working muscles are and how bright they glow, for the floor
+let exKey, lookKey, ex, rig, move, look, anchors = [], labels, turning = false, axis, clock = 0, last = 0, paused = false, film = q.has('film'), light = q.has('light'), lit, running = false, frames = 0, since = performance.now();
+const buttons = (box, items, pick) => { for (const [k, name] of items) { const b = document.createElement('button'); b.textContent = name; b.dataset.k = k; b.onclick = () => pick(k); $(box).append(b); } }, press = (box, key) => { for (const b of $(box).children) { b.setAttribute('aria-pressed', b.dataset.k === key); if (b.dataset.k === key) b.scrollIntoView({ block: 'nearest', inline: 'center' }); } };
+buttons('looks', Object.entries(LOOKS).map(([k, l]) => [k, l.theme.name]), k => { saved.look = k; show(exKey, k); renderer.domElement.animate([{ opacity: 0 }, { opacity: 1 }], 320); }); buttons('exercises', Object.entries(EXERCISES).map(([k, e]) => [k, e.name]), k => show(k, lookKey));
+/** Which muscles work comes from the exercise's own guide, the same file the rest of the app reads. */
+const guides = {}, guide = async k => guides[k] ||= await (await fetch(`guide/${k}.json`)).json();
+async function show(e, l) {
+  const { primary, secondary } = await guide(e); look?.dispose(); body.clear();
+  if (e !== exKey) { if (rig) { scene.remove(rig); rig.traverse(o => o.isMesh && o.geometry.dispose()); } exKey = e; ex = EXERCISES[e]; rig = new THREE.Group(); scene.add(rig); move = ex.build(rig); rig.traverse(o => { o.frustumCulled = false; });
+    body.light({ ...Object.fromEntries(secondary.map(m => [m, .42])), ...Object.fromEntries(primary.map(m => [m, 1])) }); clock = 0; axis = null; frame();
+    const near = camera.position.x >= 0 ? ['l', 'r'] : ['r', 'l']; anchors = primary.map(m => [m, ...near.map(s => body.anchor(m, s))]); body.pose(poseAt(ex, .5)); labels = null; arrange(); }
+  lookKey = l; lit = light; const { theme, create } = light && LOOKS[l].day || LOOKS[l]; for (const k of ['ground', 'ink', 'dim', 'hot', 'warm', 'groove', 'knob', 'on-knob']) document.documentElement.style.setProperty(`--${k}`, theme[k]); look = create({ renderer, scene, camera, body, rig, controls, ember }); press('looks', l); press('exercises', e);
+}
+/** The guide shows the whole machine and leaves room for the looks underneath. A film is small, so it closes in on the body. */
+const P = new THREE.Vector3(), margins = () => film ? [0, 0] : [inApp ? 22 : 56, 62], JOINTS = ['head', 'spine_03', ...['hand', 'forearm', 'shin', 'foot', 'toes'].flatMap(n => [n + '_l', n + '_r'])], WIDE = 1.25;
+function closeUp() {
+  const v = ex.view, back = new THREE.Vector3(...v.from).sub(P.set(...v.at)).normalize(), right = new THREE.Vector3(0, 1, 0).cross(back).normalize(), up = back.clone().cross(right), box = new THREE.Box3(), at = new THREE.Vector3();
+  for (const t of [0, .5, 1]) { body.pose(poseAt(ex, t)); for (const j of JOINTS) { const p = body.where(j); box.expandByPoint(at.set(p.dot(right), p.dot(up), p.dot(back))); if (j === 'head') box.expandByPoint(at.set(p.dot(right), p.dot(up) + .17, p.dot(back))); } }
+  const c = box.getCenter(new THREE.Vector3()), s = box.getSize(new THREE.Vector3()), m = c.clone().set(0, 0, 0).addScaledVector(right, c.x).addScaledVector(up, c.y).addScaledVector(back, c.z), h = Math.max(s.y + .26, (s.x + .34) / WIDE); // the same at any width, so it always matches the picture that stands in for it
+  return { at: m.toArray(), from: m.clone().add(back).toArray(), w: h * .5, h };
+}
+function frame() { const [top, bottom] = margins(), v = film ? closeUp() : ex.view, at = new THREE.Vector3(...v.at), dir = new THREE.Vector3(...(!film && q.get('from')?.split(',').map(Number) || v.from)).sub(at).normalize(), half = Math.tan(camera.fov * Math.PI / 360), room = (innerHeight - top - bottom) / innerHeight, far = Math.max(v.h / 2 / (half * room), v.w / 2 / (half * camera.aspect * .94)) + .25;
+  yaw = 0; near = 1; controls.target.copy(at); camera.position.copy(at).addScaledVector(dir, far); camera.setViewOffset(innerWidth, innerHeight, 0, (bottom - top) / 2, innerWidth, innerHeight); controls.update(); camera.updateMatrixWorld(); }
+function size() { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); if (ex) { frame(); labels = null; } }
+controls.addEventListener('start', () => { turning = true; }); controls.addEventListener('end', () => { turning = false; });
+const toScreen = v => { P.copy(v).project(camera); return [(P.x + 1) / 2 * innerWidth, (1 - P.y) / 2 * innerHeight]; };
+const pen = document.createElement('canvas').getContext('2d'), wide = name => { pen.font = '650 15px Archivo'; return pen.measureText(name).width + 10; }, place = at => { const p = body.group.localToWorld(at(new THREE.Vector3())); return [...toScreen(p), p]; };
+/** Decides where each label goes. Done once, and again while the body is being turned, so labels don't jump about during a rep. */
+function arrange() {
+  const front = Math.abs(camera.position.x - controls.target.x) < .9 * Math.abs(camera.position.z - controls.target.z);
+  labels = anchors.map(([name, at, far]) => { const [x, y] = place(at), near = x < innerWidth * .5 ? -1 : 1, w = wide(name), right = (near > 0 ? innerWidth - x : x) > w + 52 ? near : -near; return { name, w, right, y, at: right !== near && front && (place(far)[0] - x) * right > 0 ? far : at }; }).sort((a, b) => a.y - b.y); // seen from the front, a label points at the side it is on
+}
+function marks() {
+  if (!labels || turning) arrange(); const out = [], [top] = margins(); let low = -99; const lamps = body.uniforms.glowAt.value, on = .25 + .75 * body.uniforms.squeeze.value; body.uniforms.glowOn.value = on; lamps.forEach(l => l.set(0, 0, 0)); ember.value.set(0, 0, on, 0);
+  for (const [, ...sides] of anchors) sides.forEach((at, i) => { const p = body.group.localToWorld(at(P)); ember.value.x += p.x * .25 / anchors.length; ember.value.y += p.z * .5 / anchors.length; lamps[i].addScaledVector(p, 1 / anchors.length); }); lamps.forEach(l => l.applyMatrix4(camera.matrixWorldInverse));
+  for (const { name, w, right, at } of labels) { const [x, y] = place(at);
+    const edge = right > 0 ? Math.min(innerWidth - 20, x + 250) : Math.max(20, x - 250), ty = Math.max(low + 30, ex.tags ? (inApp ? 0 : 50) + ex.tags * innerHeight : Math.max(top + 14, y - 54)), inner = edge - right * w, knee = inner - right * Math.min(26, Math.abs(inner - x) * .3); low = ty;
+    if (!film) out.push(svg('line', { x1: x, y1: y, x2: knee, y2: ty - 5 }), svg('line', { x1: knee, y1: ty - 5, x2: inner, y2: ty - 5 }), svg('circle', { cx: x, cy: y, r: 3 }), svg('text', { x: edge, y: ty, 'text-anchor': right > 0 ? 'end' : 'start' }, name)); }
+  if (ex.angle && fixed == null) { // the joint worth watching, with its angle
+    const side = camera.position.x >= 0 ? '_l' : '_r', other = side === '_l' ? '_r' : '_l', [A, B, C] = ex.angle.map(n => body.where(/spine|neck/.test(n) ? n : n[0] === '~' ? n.slice(1) + other : n + side)), u = A.clone().sub(B).normalize(), v = C.clone().sub(B).normalize(), a = u.angleTo(v), c = new THREE.Vector3().crossVectors(u, v); if (!axis || c.length() > .12) axis = c.normalize(); // a straight joint has no plane of its own: keep the last one
+    const line = (p => p.map((s, i) => `${i ? 'L' : 'M'}${s[0].toFixed(1)} ${s[1].toFixed(1)}`).join('')), arc = line(Array.from({ length: 21 }, (_, i) => toScreen(B.clone().addScaledVector(u.clone().applyAxisAngle(axis, a * i / 20), .115)))), arms = line([A, B, C].map((p, i) => toScreen(i === 1 ? B : B.clone().addScaledVector(i ? v : u, .15)))), [tx, ty] = toScreen(B.clone().addScaledVector(u.clone().applyAxisAngle(axis, a / 2), film ? .27 : .205));
+    out.push(svg('path', { d: arc, class: 'halo' }), svg('path', { d: arms, class: 'arms' }), svg('path', { d: arc }), svg('text', { x: tx, y: ty + 7, class: 'angle', 'text-anchor': 'middle' }, `${Math.round(a * 180 / Math.PI)}°`)); }
+  $('marks').replaceChildren(...out);
+}
+const still = matchMedia('(prefers-reduced-motion: reduce)').matches, ease = s => s * s * s * (s * (6 * s - 15) + 10); // starts and stops without a jolt, as an arm does
+/** Lift in 1.3 s, hold, lower in 2.2 s, hold. Pushing exercises that start at the top lower first. */
+function rep(s) { const c = s % LENGTH; return ex.peak ? (c < .3 ? 0 : c < 1.6 ? ease((c - .3) / 1.3) : c < 2 ? 1 : c < 4.2 ? 1 - ease((c - 2) / 2.2) : 0) : (c < .3 ? 0 : c < 2.5 ? ease((c - .3) / 2.2) : c < 2.8 ? 1 : c < 4.1 ? 1 - ease((c - 2.8) / 1.3) : 0); }
+const LENGTH = 4.4, REST_AFTER = 9; // a film stops after this many reps, so a phone left open beside the bench isn't drawing for an hour
+/**
+ * What makes it look alive between reps: the chest rises a little with each breath, and the view drifts slowly around the body, so its depth shows. It drifts away from the machine's side, never behind it.
+ * The guide opens with a sweep around the machine to the usual view. A finger on it ends all that.
+ */
+let opened = 0, drift = false, yaw = 0, near = 1, side = 1; const SWEEP = 1700, out = s => 1 - (1 - Math.min(1, Math.max(0, s))) ** 4;
+function open(now) { opened = now; drift = !still && fixed == null; side = camera.position.x * camera.position.z > 0 ? -1 : 1; $('marks').getAnimations().forEach(a => a.cancel()); if (!drift || film) return;
+  arrange(); yaw = side * .62; near = .84; camera.position.sub(controls.target).applyAxisAngle(camera.up, yaw).multiplyScalar(near).add(controls.target); controls.update(); $('marks').animate([{ opacity: 0 }, { opacity: 0, offset: .6 }, { opacity: 1 }], 1500); }
+function wander(now) { if (!drift) return; const s = (now - opened) / 1000, k = film ? 0 : 1 - out((now - opened) / SWEEP), to = side * (.62 * k + (film ? .11 * (1 - Math.cos(s * .7)) : .15 * (1 - Math.cos(Math.max(0, s - 1.2) * .5)))), dist = 1 - .16 * k;
+  camera.position.sub(controls.target).applyAxisAngle(camera.up, to - yaw).multiplyScalar(dist / near).add(controls.target); yaw = to; near = dist; }
+controls.addEventListener('start', () => { drift = false; });
+let flow = 0, slow = 0;
+function draw(now) {
+  if (!innerWidth || !innerHeight) return; // the app has not given the page its place yet
+  if (film && clock > LENGTH * REST_AFTER && rep(clock) > .999) { renderer.setAnimationLoop(null); running = false; return; }
+  const dt = Math.min(.1, (now - last) / 1000); if (!paused) clock += dt; last = now; const t = fixed != null ? +fixed : still ? .5 : rep(clock);
+  body.uniforms.fine.value = Math.min(1.5, renderer.domElement.height / (2 * Math.tan(camera.fov * Math.PI / 360) * camera.position.distanceTo(controls.target)) / 520); const effort = ex.peak ? t : 1 - t; body.uniforms.squeeze.value = effort; body.uniforms.time.value = fixed != null ? 1.3 : flow += dt * (.7 + 1.5 * effort);
+  const pose = poseAt(ex, t); if (fixed == null && !still) { const breath = Math.sin(now / 1000 * 1.45) * .9; pose.spine = (pose.spine || 0) - breath; pose.neck = (pose.neck || 0) + breath * .6; } body.pose(pose); wander(now); rig.updateMatrixWorld(true); move(t, body); controls.update(); marks(); look.draw();
+  if (++frames && now - since > 2000) { const fps = frames * 1000 / (now - since); console.log(`fps ${fps.toFixed(0)} ${lookKey} ${exKey} at ${sharp.toFixed(2)}`); frames = 0; since = now;
+    if (fps < 50 && fps > 5 && sharp > 1.3 && fixed == null && ++slow > 1) { slow = 0; sharp = Math.max(1.25, sharp * .8); renderer.setPixelRatio(sharp); } } // a slower phone gets a softer picture rather than a stuttering one
+}
+{ let at = null; const el = renderer.domElement; el.addEventListener('pointerdown', e => { at = e.isPrimary ? [e.clientX, e.clientY, e.timeStamp] : null; }); el.addEventListener('pointerup', e => { if (at && Math.hypot(e.clientX - at[0], e.clientY - at[1]) < 8 && e.timeStamp - at[2] < 350) { paused = !paused; $('paused').hidden = !paused; } at = null; }); } // a tap, not a drag, pauses
+size(); addEventListener('resize', size); await document.fonts.load('650 15px Archivo').catch(() => {}); $('wait').remove();
+const run = () => { if (!running) { running = true; last = since = performance.now(); frames = 0; renderer.setAnimationLoop(draw); } }, liked = () => [q.get('look'), saved.look, 'threads'].find(l => LOOKS[l]), soon = () => new Promise(r => setTimeout(r, 16));
+let asked = 0;
+/** What the app calls. It keeps one page for all its films, so the body is loaded only once. */
+renderer.domElement.addEventListener('webglcontextlost', () => location.reload()); // start over if the phone takes the graphics away
+window.stage = {
+  /** Shows exercise `e` in a page that is about to be `w` by `h`, by day when `pale`, then says so in the title: the app covers the page with a picture until then. */
+  async show(e, small, w = innerWidth, h = innerHeight, token = e, pale = light) {
+    const mine = ++asked; for (let i = 0; i < 40 && Math.abs(innerWidth - w) + Math.abs(innerHeight - h) > 3; i++) await soon(); if (mine !== asked) return;
+    light = pale; film = small; document.body.classList.toggle('film', film); paused = false; $('paused').hidden = true; size(); const l = film ? 'threads' : liked(); if (e !== exKey || l !== lookKey || light !== lit) await show(e, l); if (mine !== asked) return;
+    clock = ex.peak ? 1.7 : 2.6; axis = null; frame(); labels = null; last = performance.now(); open(last); draw(last); run(); if (inApp) document.title = `shown ${token}`; // starts where the picture stands: at the end of the lift
+  },
+  /** A finger moved `x` across the film. */
+  turn(x) { drift = false; controls._rotateLeft(2 * Math.PI * x / Math.max(innerHeight, 320)); clock %= LENGTH; run(); },
+};
+if (!inApp || q.has('ex')) await stage.show(EXERCISES[q.get('ex')] ? q.get('ex') : 'cable-fly', film); else document.title = 'loaded';
+if (q.has('check')) { const bad = []; for (const [k, e] of Object.entries(EXERCISES)) for (const t of [0, .25, .5, .75, 1]) { body.pose(poseAt(e, t)); for (const s of ['l', 'r']) { if (body.missed[s] > .01) bad.push(`${k} t=${t} ${s} hand off by ${(body.missed[s] * 100).toFixed(1)} cm`); if (body.where(`toes_${s}`).y < .015) bad.push(`${k} t=${t} ${s} toes under the floor`); } } console.log(`CHECK ${Object.keys(EXERCISES).length} exercises, ${bad.length} problems${bad.map(b => ' | ' + b).join('')}`); }
+</script></body></html>

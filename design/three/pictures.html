@@ -1,0 +1,58 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>pictures</title><style>body{margin:0;background:#333}iframe{border:0;display:block}</style>
+<script type="importmap">{"imports":{"three":"./lib/three.module.js"}}</script></head><body>
+<!-- Run by design/three/pictures.js. Photographs the 3D page for lists and for the moment before the live one is ready, and builds the front and back body. -->
+<script type="module">
+import * as THREE from 'three';
+import { loadBody, MUSCLES } from './body.js';
+import { EXERCISES } from './exercises.js';
+import * as threads from './looks/threads.js';
+import * as day from './looks/day.js';
+const only = new URLSearchParams(location.search).get('only') || 'films,bodies', put = (name, body) => fetch(`/save/${name}`, { method: 'POST', body }), tick = () => new Promise(r => setTimeout(r, 30));
+const sheet = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d', { willReadFrequently: true }); g.imageSmoothingQuality = 'high'; return [c, g]; }, webp = (c, q) => new Promise(r => c.toBlob(r, 'image/webp', q));
+/** Lifts dark tones for pictures seen small, where thin threads would sink into the background. The background itself keeps its colour, which is the page's. */
+const GROUND = [14, 15, 17], lift = (g, w, h, by) => { const d = g.getImageData(0, 0, w, h), p = d.data; for (let i = 0; i < p.length; i += 4) { const v = Math.min(1, Math.max(p[i] - GROUND[0], p[i + 1] - GROUND[1], p[i + 2] - GROUND[2]) / 238); if (v <= 0) continue; const m = (1 - Math.pow(1 - v, 1 + by * Math.min(1, v * 5))) / v; for (let k = 0; k < 3; k++) p[i + k] = GROUND[k] + (p[i + k] - GROUND[k]) * m; } g.putImageData(d, 0, 0); };
+
+async function films(light) {
+  const f = document.createElement('iframe'); f.width = 640; f.height = 320; f.src = `index.html?app&film&t=1&ex=cable-fly${light ? '&light' : ''}`; document.body.append(f); while (!f.contentWindow.stage || !/^shown/.test(f.contentDocument.title)) await tick();
+  const w = f.contentWindow, live = f.contentDocument.querySelector('canvas');
+  for (const e of Object.keys(EXERCISES)) {
+    await w.stage.show(e, true); const [c, g] = sheet(1920, 960); g.drawImage(live, 0, 0, 1920, 960); await put(`film${light ? '-day' : ''}/${e}.webp`, await webp(c, .82));
+    const [t, tg] = sheet(660, 550), H = live.height * .92, W = H * 1.2; tg.drawImage(live, (live.width - W) / 2, live.height * .045, W, H, 0, 0, 660, 550); if (!light) lift(tg, 660, 550, .8); await put(`film${light ? '-day' : ''}/${e}-small.webp`, await webp(t, .84));
+  }
+  f.remove(); console.log('films', Object.keys(EXERCISES).length);
+}
+
+async function bodies(light) {
+  const folder = light ? 'body-day' : 'body';
+  const W = 1088, HW = W / 2, H = 908, names = Object.keys(MUSCLES), renderer = new THREE.WebGLRenderer({ preserveDrawingBuffer: true, antialias: false }), big = 2; renderer.setPixelRatio(1); renderer.setSize(HW * big, H * big); document.body.append(renderer.domElement);
+  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(14, HW / H, .1, 40), body = await loadBody('.'); scene.add(body.group);
+  body.pose({ hip: [0, .885, 0], lean: 0, neck: 0, feet: [.13, .085, -.02], knee: [.12, 0, 1], footTurn: -14, hands: [.40, .86, .05], elbow: [.6, 0, -1], grip: -35, fist: .35 });
+  const look = (light ? day : threads).create({ renderer, scene, camera, body, rig: new THREE.Group(), ember: { value: new THREE.Vector4() } }); scene.traverse(o => { if (o.geometry?.type === 'CircleGeometry' || o.isLineSegments && !o.material.depthTest) o.visible = false; });
+  body.uniforms.time.value = 1.3; body.uniforms.fine.value = 1.15; body.uniforms.squeeze.value = .55;
+  const from = back => { camera.position.set(0, 1.02, back ? -7.9 : 7.9); camera.lookAt(0, .90, 0); camera.updateMatrixWorld(); };
+  const shot = levels => { const [c, g] = sheet(W, H); body.light(levels); for (const back of [false, true]) { from(back); look.draw(); g.drawImage(renderer.domElement, back ? HW : 0, 0, HW, H); } if (!light) lift(g, W, H, .7); return [c, g, g.getImageData(0, 0, W, H)]; };
+  const [baseC, baseG, base] = shot({}); await put(`${folder}/base.webp`, await webp(baseC, .9)); const index = {}; let area = 0;
+  for (const m of names) {
+    const [, , lit] = shot({ [m]: 1 }), out = new ImageData(W, H), a = base.data, b = lit.data, o = out.data;
+    for (let i = 0; i < a.length; i += 4) { // paint that turns the plain picture into the lit one: solid on the muscle, so a half-lit one is a darker orange and not a mix with blue
+      let al = 0; for (let k = 0; k < 3; k++) { const x = a[i + k], y = b[i + k]; al = Math.max(al, y > x ? (y - x) / (255 - x || 1) : (x - y) / (x || 1) * .999); }
+      const bright = (light ? Math.max(Math.abs(b[i] - a[i]), Math.abs(b[i + 1] - a[i + 1]), Math.abs(b[i + 2] - a[i + 2])) : Math.max(b[i] - a[i], b[i + 1] - a[i + 1])) / 255; al = bright < (light ? .035 : .02) ? 0 : Math.min(1, Math.max(al, bright * 5)); if (!al) continue; for (let k = 0; k < 3; k++) o[i + k] = Math.min(255, Math.max(0, (b[i + k] - a[i + k] * (1 - al)) / al)); o[i + 3] = al * 255;
+    }
+    index[m] = [];
+    for (const back of [false, true]) { // crops that still line up when read at a quarter of the size
+      let x0 = W, y0 = H, x1 = -1, y1 = -1, sum = 0; for (let y = 0; y < H; y++) for (let x = back ? HW : 0; x < (back ? W : HW); x++) { const v = o[(y * W + x) * 4 + 3]; if (v > 10) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); sum += v; } }
+      if (sum < 60000) continue; x0 &= ~3; y0 &= ~3; const w = Math.min(W - x0, (x1 - x0 + 4) & ~3), h = Math.min(H - y0, (y1 - y0 + 4) & ~3), [c, g] = sheet(w, h); g.putImageData(out, -x0, -y0); area += w * h;
+      const name = `${m.toLowerCase().replace(/ /g, '-')}-${back ? 'back' : 'front'}`; await put(`${folder}/${name}.webp`, await webp(c, .88)); index[m].push([name, x0, y0]);
+    }
+  }
+  // Which muscle is where, for taps and outlines: the number of the muscle, times 16, in red.
+  look.dispose(); body.clear(); const flat = new THREE.ShaderMaterial({ uniforms: body.uniforms, defines: {}, vertexShader: `#include <common>\n#include <skinning_pars_vertex>\nvarying float v; uniform sampler2D heat; void main(){\n#include <skinbase_vertex>\n#include <begin_vertex>\n#include <skinning_vertex>\nv = texture2D(heat, vec2(uv.x, .5)).r; gl_Position = projectionMatrix * modelViewMatrix * vec4(transformed, 1.); }`, fragmentShader: 'varying float v; void main(){ gl_FragColor = vec4(v, 0., 0., 1.); }' });
+  body.light({}); for (const p of ['muscles', 'bone', 'head']) body.add(p, flat.clone()); for (const o of scene.children) o.visible = true; body.group.traverse(o => { if (o.material) o.material.uniforms = body.uniforms; });
+  const zones = new Uint8Array(W * H), px = new Uint8Array(HW * big * H * big * 4), gl = renderer.getContext(); body.light(Object.fromEntries(names.map((m, i) => [m, (i + 1) * 16 / 255])));
+  for (const back of [false, true]) { from(back); renderer.setRenderTarget(null); renderer.setClearColor(0, 1); renderer.clear(); renderer.render(scene, camera); gl.readPixels(0, 0, HW * big, H * big, gl.RGBA, gl.UNSIGNED_BYTE, px); for (let y = 0; y < H; y++) for (let x = 0; x < HW; x++) zones[y * W + x + (back ? HW : 0)] = Math.round(px[((H * big - 1 - y * big) * HW * big + x * big) * 4] / 16); }
+  const smooth = new Uint8Array(zones); for (let y = 3; y < H - 3; y++) for (let x = 3; x < W - 3; x++) { const n = new Uint8Array(17); let best = 0; for (let j = -3; j <= 3; j++) for (let i = -3; i <= 3; i++) { const z = zones[(y + j) * W + x + i]; if (++n[z] > n[best]) best = z; } smooth[y * W + x] = best; }
+  const [zc, zg] = sheet(W, H), zi = new ImageData(W, H); for (let i = 0; i < smooth.length; i++) { zi.data[i * 4] = zi.data[i * 4 + 1] = zi.data[i * 4 + 2] = smooth[i] * 16; zi.data[i * 4 + 3] = 255; } zg.putImageData(zi, 0, 0); await put(`${folder}/zones.png`, await new Promise(r => zc.toBlob(r, 'image/png')));
+  await put(`${folder}/index.json`, JSON.stringify({ width: W, height: H, muscles: names, layers: index })); console.log('bodies', names.length, 'layers cover', (area / W / H).toFixed(2), 'pictures; seen', new Set(smooth).size - 1);
+}
+try { for (const light of [false, true]) { if (only.includes('films')) await films(light); if (only.includes('bodies')) await bodies(light); } } catch (e) { console.log('FAILED', e.stack); } await put('done', '');
+</script></body></html>

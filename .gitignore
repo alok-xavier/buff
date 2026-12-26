@@ -1,0 +1,11 @@
+.gradle/
+.kotlin/
+build/
+local.properties
+.idea/
+*.apk
+*.jks
+signing/
+*.keystore
+# Backups hold personal data
+*.backup

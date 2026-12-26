@@ -1,0 +1,19 @@
+<resources>
+    <string name="app_name">Buff</string>
+    <string name="tab_workout">Workout</string>
+    <string name="tab_skin">Skin</string>
+    <string name="widget_skin">Skincare: next step</string>
+    <string name="widget_workout">Next workout</string>
+    <string name="tab_history">History</string>
+    <string name="tab_split">Split</string>
+    <string name="channel_rest_done">Rest finished</string>
+    <string name="channel_rest_running">Rest countdown</string>
+    <string name="resting">Resting</string>
+    <string name="next_up">Next: %1$s</string>
+    <string name="rest_over">Rest is over</string>
+    <string name="rest_over_next">Rest over: %1$s</string>
+    <string name="last_set_done">That was the last set.</string>
+    <string name="log_set">Log</string>
+    <string name="more_rest">+30 s</string>
+    <string name="skip_rest">Skip</string>
+</resources>

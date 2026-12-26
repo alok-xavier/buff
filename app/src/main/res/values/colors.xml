@@ -1,0 +1,4 @@
+<resources>
+    <!-- The page of the light look; the dark one is in values-night. The same as in Theme.kt. -->
+    <color name="page">#F3F3FB</color>
+</resources>
