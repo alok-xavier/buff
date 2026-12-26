@@ -57,3 +57,11 @@ The scripts expect Windows with Git Bash. It's written in Kotlin with Jetpack Co
 - Archivo typeface, [SIL Open Font License](design/Archivo-OFL.txt).
 
 The exercise and skincare texts are general guidance, not medical advice.
+
+## Contributing
+
+Ideas and fixes are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) shows how to send one.
+
+## Licence
+
+The code is under the [MIT License](LICENSE). The 3D body, three.js and the typeface keep their own licences, listed under Credits.
