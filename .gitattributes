@@ -2,3 +2,7 @@
 *.bat text eol=crlf
 *.jar binary
 *.png binary
+
+# three.js, not our code: keep it out of GitHub's language count
+app/src/main/assets/three/lib/** linguist-vendored
+app/src/main/assets/three/utils/** linguist-vendored

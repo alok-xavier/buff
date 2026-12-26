@@ -1,8 +1,8 @@
 ![Buff, a workout and skincare tracker for Android](docs/preview.png)
 
-# Buff
+# Buff: workout and skincare tracker for Android
 
-An Android app for logging lifts between sets, with a moving 3D body that shows how each one is done. It also keeps a small skincare log.
+Buff is a free, open-source gym log for Android. Log your lifts between sets, with a moving 3D body that shows how each exercise is done. It also tracks your skincare routine, and it works offline.
 
 ### [Download Buff for Android](https://github.com/alok-xavier/buff/releases/latest/download/Buff.apk)
 
